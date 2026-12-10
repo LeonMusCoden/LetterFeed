@@ -9,6 +9,16 @@ logger = get_logger(__name__)
 
 def send_client_id(mail: imaplib.IMAP4_SSL) -> None:
     """Send IMAP client identity for providers that require RFC 2971 ID."""
+    capabilities = {
+        capability.decode("ascii", "ignore").upper()
+        if isinstance(capability, bytes)
+        else str(capability).upper()
+        for capability in mail.capabilities
+    }
+    if "ID" not in capabilities:
+        logger.debug("IMAP server does not advertise RFC 2971 ID, skipping")
+        return
+    
     imaplib.Commands.setdefault("ID", ("AUTH", "SELECTED"))
     try:
         mail._simple_command(
