@@ -1,5 +1,6 @@
 import imaplib
 import re
+from collections.abc import Iterable
 
 from app.core.logging import get_logger
 
@@ -8,18 +9,39 @@ from app.core.logging import get_logger
 logger = get_logger(__name__)
 
 
-def send_client_id(mail: imaplib.IMAP4_SSL) -> None:
-    """Send IMAP client identity for providers that require RFC 2971 ID."""
-    capabilities = {
+def _normalize_capabilities(capabilities: Iterable[str | bytes]) -> set[str]:
+    return {
         capability.decode("ascii", "ignore").upper()
         if isinstance(capability, bytes)
         else str(capability).upper()
-        for capability in mail.capabilities
+        for capability in capabilities
     }
-    if "ID" not in capabilities:
+
+
+def _advertises_id(mail: imaplib.IMAP4_SSL) -> bool:
+    """Check for RFC 2971 ID support, re-querying after login if needed.
+
+    imaplib caches the capabilities sent before authentication; some servers
+    only advertise ID once logged in.
+    """
+    if "ID" in _normalize_capabilities(mail.capabilities):
+        return True
+    try:
+        typ, data = mail.capability()
+    except Exception as e:
+        logger.debug(f"Failed to refresh IMAP capabilities: {e}")
+        return False
+    if typ != "OK" or not data or not data[0]:
+        return False
+    return "ID" in _normalize_capabilities(data[0].split())
+
+
+def send_client_id(mail: imaplib.IMAP4_SSL) -> None:
+    """Send IMAP client identity for providers that require RFC 2971 ID."""
+    if not _advertises_id(mail):
         logger.debug("IMAP server does not advertise RFC 2971 ID, skipping")
         return
-    
+
     imaplib.Commands.setdefault("ID", ("AUTH", "SELECTED"))
     try:
         mail._simple_command(

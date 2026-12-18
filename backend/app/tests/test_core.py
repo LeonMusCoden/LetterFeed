@@ -53,6 +53,7 @@ def test_get_folders(mock_imap):
 def test_send_client_id_registers_and_sends_imap_id_command():
     """Test sending IMAP client identity for providers that require it."""
     mock_mail = MagicMock()
+    mock_mail.capabilities = ("IMAP4REV1", "ID")
     mock_mail._simple_command.return_value = ("OK", [b"ID completed"])
 
     send_client_id(mock_mail)
@@ -94,6 +95,31 @@ def test_quote_mailbox_is_not_double_quoted_by_imaplib(name: str):
     assert mail._astring(quoted) == quoted.encode("ascii")
 
 
+def test_send_client_id_uses_capabilities_advertised_after_login():
+    """Servers that only advertise ID once authenticated still get the ID command."""
+    mock_mail = MagicMock()
+    mock_mail.capabilities = ("IMAP4REV1", "AUTH=PLAIN")
+    mock_mail.capability.return_value = ("OK", [b"IMAP4rev1 IDLE ID"])
+    mock_mail._simple_command.return_value = ("OK", [b"ID completed"])
+
+    send_client_id(mock_mail)
+
+    mock_mail._simple_command.assert_called_once_with(
+        "ID", '("name" "LetterFeed" "version" "0.4.0" "vendor" "LetterFeed")'
+    )
+
+
+def test_send_client_id_skips_servers_without_id_support():
+    """Servers that never advertise ID (e.g. Purelymail) are not sent the command."""
+    mock_mail = MagicMock()
+    mock_mail.capabilities = ("IMAP4REV1", "AUTH=PLAIN")
+    mock_mail.capability.return_value = ("OK", [b"IMAP4rev1 IDLE"])
+
+    send_client_id(mock_mail)
+
+    mock_mail._simple_command.assert_not_called()
+
+
 @patch("app.services.email_processor.imaplib.IMAP4_SSL")
 def test_process_emails(mock_imap, db_session: Session):
     """Test processing emails."""
@@ -117,6 +143,7 @@ def test_process_emails(mock_imap, db_session: Session):
     # Mock IMAP connection and email fetching
     mock_mail = MagicMock()
     mock_imap.return_value = mock_mail
+    mock_mail.capabilities = ("IMAP4REV1", "ID")
     mock_mail.login.return_value = ("OK", [b"Login successful"])
     mock_mail.select.return_value = ("OK", [b"1"])
     mock_mail.search.return_value = ("OK", [b"1"])
