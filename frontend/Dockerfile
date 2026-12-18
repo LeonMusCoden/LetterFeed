@@ -1,14 +1,14 @@
 # Dockerfile for Next.js frontend
 
 # 1. Build Stage
-FROM node:24-alpine AS builder
+FROM node:26.15.1-alpine AS builder
 WORKDIR /app
 
 # Copy package.json and package-lock.json
 COPY package*.json ./
 
 # Install dependencies
-RUN npm install
+RUN npm ci
 
 # Copy the rest of the application
 COPY . .
@@ -17,7 +17,7 @@ COPY . .
 RUN npm run build
 
 # 2. Production Stage
-FROM node:24-alpine
+FROM node:26.15.1-alpine
 WORKDIR /app
 
 # Copy the built application from the builder stage
