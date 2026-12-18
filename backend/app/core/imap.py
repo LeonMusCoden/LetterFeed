@@ -1,4 +1,5 @@
 import imaplib
+import re
 
 from app.core.logging import get_logger
 
@@ -53,3 +54,19 @@ def get_folders(server, username, password):
     except Exception as e:
         logger.error(f"Error fetching IMAP folders: {e}")
         return []
+
+
+_NEEDS_QUOTING = re.compile(r'[\x00-\x1f\x7f (){%*"\\\]]')
+
+
+def quote_mailbox(name: str) -> str:
+    """Quote a mailbox name for IMAP commands when it contains special characters.
+
+    Older Python 3.13 releases send mailbox arguments verbatim, so names with
+    spaces break SELECT/COPY. Newer releases quote them but pass through
+    arguments that are already quoted, so this is safe on both.
+    """
+    if name and not _NEEDS_QUOTING.search(name):
+        return name
+    escaped = name.replace("\\", "\\\\").replace('"', '\\"')
+    return f'"{escaped}"'

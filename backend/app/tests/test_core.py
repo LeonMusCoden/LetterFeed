@@ -1,9 +1,16 @@
+import imaplib
 from datetime import datetime
 from unittest.mock import ANY, MagicMock, patch
 
+import pytest
 from sqlalchemy.orm import Session
 
-from app.core.imap import _test_imap_connection, get_folders, send_client_id
+from app.core.imap import (
+    _test_imap_connection,
+    get_folders,
+    quote_mailbox,
+    send_client_id,
+)
 from app.crud.newsletters import create_newsletter
 from app.crud.settings import create_or_update_settings
 from app.schemas.newsletters import NewsletterCreate
@@ -53,6 +60,38 @@ def test_send_client_id_registers_and_sends_imap_id_command():
     mock_mail._simple_command.assert_called_once_with(
         "ID", '("name" "LetterFeed" "version" "0.4.0" "vendor" "LetterFeed")'
     )
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("INBOX", "INBOX"),
+        ("Newsletters/Tech", "Newsletters/Tech"),
+        ("[Gmail]/All Mail", '"[Gmail]/All Mail"'),
+        ("Newsletters/Self-Host Weekly", '"Newsletters/Self-Host Weekly"'),
+        ('Say "hi"', '"Say \\"hi\\""'),
+        ("back\\slash", '"back\\\\slash"'),
+        ("", '""'),
+    ],
+)
+def test_quote_mailbox(name: str, expected: str):
+    """Mailbox names are quoted and escaped only when IMAP requires it."""
+    assert quote_mailbox(name) == expected
+
+
+@pytest.mark.skipif(
+    not hasattr(imaplib.IMAP4, "_astring"),
+    reason="this Python's imaplib does not quote mailbox arguments itself",
+)
+@pytest.mark.parametrize(
+    "name", ["INBOX", "Newsletters/Self-Host Weekly", 'Say "hi"', "back\\slash"]
+)
+def test_quote_mailbox_is_not_double_quoted_by_imaplib(name: str):
+    """Newer imaplib releases pass our already-quoted mailbox names through unchanged."""
+    mail = imaplib.IMAP4.__new__(imaplib.IMAP4)
+    mail._encoding = "ascii"
+    quoted = quote_mailbox(name)
+    assert mail._astring(quoted) == quoted.encode("ascii")
 
 
 @patch("app.services.email_processor.imaplib.IMAP4_SSL")
