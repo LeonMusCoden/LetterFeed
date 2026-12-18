@@ -2,9 +2,11 @@ import imaplib
 from email.message import Message
 from unittest.mock import MagicMock, patch
 
+import pytest
 from sqlalchemy.orm import Session
 
-from app.crud.newsletters import create_newsletter
+from app.crud.entries import get_entries_by_newsletter
+from app.crud.newsletters import create_newsletter, get_newsletters
 from app.crud.settings import create_or_update_settings
 from app.models.newsletters import Newsletter
 from app.schemas.newsletters import NewsletterCreate
@@ -278,3 +280,77 @@ def test_process_single_email_with_null_bytes_in_body(db_session: Session):
         # The body should be the original (but decoded) body, since extraction failed
         # Note: _get_email_body will decode the payload.
         assert "Hello\x00 World" in entry_create_arg.body
+
+
+def _mock_imap_with_message(mock_imap: MagicMock, from_header: str) -> MagicMock:
+    mock_mail = MagicMock()
+    mock_imap.return_value = mock_mail
+    mock_mail.select.return_value = ("OK", [b"1"])
+    mock_mail.search.return_value = ("OK", [b"1"])
+    msg_bytes = (
+        f"From: {from_header}\nSubject: Hello\nMessage-ID: <case@test.com>\n\n<p>Hi</p>"
+    ).encode()
+    mock_mail.fetch.return_value = ("OK", [(None, msg_bytes)])
+    return mock_mail
+
+
+@patch("app.services.email_processor.imaplib.IMAP4_SSL")
+def test_process_emails_quotes_folder_names_with_spaces(mock_imap, db_session: Session):
+    """Folder names with spaces are quoted for SELECT and COPY (#29)."""
+    create_or_update_settings(
+        db_session,
+        SettingsCreate(
+            imap_server="imap.test.com",
+            imap_username="test",
+            imap_password="password",
+            search_folder="INBOX",
+        ),
+    )
+    create_newsletter(
+        db_session,
+        NewsletterCreate(
+            name="Self-Host Weekly",
+            sender_emails=["news@example.com"],
+            search_folder="Newsletters/Self-Host Weekly",
+            move_to_folder="Archive/Read Later",
+        ),
+    )
+    mock_mail = _mock_imap_with_message(mock_imap, "news@example.com")
+
+    process_emails(db_session)
+
+    mock_mail.select.assert_called_once_with('"Newsletters/Self-Host Weekly"')
+    mock_mail.copy.assert_called_once_with(b"1", '"Archive/Read Later"')
+
+
+@pytest.mark.parametrize(
+    ("stored_sender", "from_header"),
+    [
+        ("forekast@substack.com", "Forekast <Forekast@substack.com>"),
+        ("Forekast@substack.com", "forekast@substack.com"),
+    ],
+)
+@patch("app.services.email_processor.imaplib.IMAP4_SSL")
+def test_process_emails_matches_sender_case_insensitively(
+    mock_imap, stored_sender: str, from_header: str, db_session: Session
+):
+    """Sender matching ignores case on both the stored and incoming address (#29)."""
+    create_or_update_settings(
+        db_session,
+        SettingsCreate(
+            imap_server="imap.test.com",
+            imap_username="test",
+            imap_password="password",
+            search_folder="INBOX",
+            auto_add_new_senders=True,
+        ),
+    )
+    newsletter = create_newsletter(
+        db_session, NewsletterCreate(name="Forekast", sender_emails=[stored_sender])
+    )
+    _mock_imap_with_message(mock_imap, from_header)
+
+    process_emails(db_session)
+
+    assert len(get_newsletters(db_session)) == 1
+    assert len(get_entries_by_newsletter(db_session, newsletter.id)) == 1
