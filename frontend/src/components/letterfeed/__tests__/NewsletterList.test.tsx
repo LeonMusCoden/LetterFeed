@@ -13,16 +13,20 @@ jest.mock("../NewsletterCard", () => ({
 
 const mockNewsletters: Newsletter[] = [
   {
-    id: 1,
+    id: "1",
+    slug: null,
     name: "Newsletter One",
     is_active: true,
+    extract_content: false,
     senders: [],
     entries_count: 10,
   },
   {
-    id: 2,
+    id: "2",
+    slug: null,
     name: "Newsletter Two",
     is_active: true,
+    extract_content: false,
     senders: [],
     entries_count: 5,
   },

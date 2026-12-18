@@ -44,13 +44,15 @@ jobs:
     - name: Set up Node.js
       uses: actions/setup-node@v5
       with:
-        node-version: 20
+        node-version-file: frontend/.nvmrc
         cache: 'npm'
         cache-dependency-path: frontend/package-lock.json
     - name: Install dependencies
-      run: npm install
+      run: npm ci
     - name: Lint with ESLint
       run: npm run lint
+    - name: Type check
+      run: npm run typecheck
     - name: Test with Jest
       run: npm run test
 
