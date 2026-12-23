@@ -17,5 +17,6 @@ class Entry(Base):
     body = Column(Text)
     received_at = Column(DateTime(timezone=True), default=datetime.datetime.now)
     message_id = Column(String, unique=True, index=True, nullable=False)
+    sender_email = Column(String, nullable=True)
 
     newsletter = relationship("Newsletter", back_populates="entries")

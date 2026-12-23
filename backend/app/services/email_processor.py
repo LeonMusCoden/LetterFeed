@@ -223,7 +223,7 @@ def _process_single_email(
     entry_schema = EntryCreate(
         subject=subject, body=body, message_id=message_id, received_at=received_at
     )
-    new_entry = create_entry(db, entry_schema, newsletter.id)
+    new_entry = create_entry(db, entry_schema, newsletter.id, sender_email=sender)
 
     if not new_entry:
         logger.error(
