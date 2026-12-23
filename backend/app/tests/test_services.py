@@ -27,7 +27,7 @@ def test_generate_master_feed(db_session: Session):
 
     nl2 = create_newsletter(
         db_session,
-        NewsletterCreate(name="Newsletter B", sender_emails=["b@example.com"]),
+        NewsletterCreate(name="Newsletter B & Océan", sender_emails=["b@example.com"]),
     )
     create_entry(
         db_session,
@@ -47,11 +47,16 @@ def test_generate_master_feed(db_session: Session):
     assert root.find("atom:title", ns).text == "LetterFeed: All Newsletters"
     assert root.find("atom:id", ns).text == "urn:letterfeed:master"
 
-    entry_titles = {
-        entry.find("atom:title", ns).text for entry in root.findall("atom:entry", ns)
+    categories_by_title = {
+        entry.find("atom:title", ns).text: [
+            category.get("term") for category in entry.findall("atom:category", ns)
+        ]
+        for entry in root.findall("atom:entry", ns)
     }
-    assert "[Newsletter A] Entry A1" in entry_titles
-    assert "[Newsletter B] Entry B1" in entry_titles
+    assert categories_by_title == {
+        "[Newsletter A] Entry A1": ["Newsletter A"],
+        "[Newsletter B & Océan] Entry B1": ["Newsletter B & Océan"],
+    }
 
 
 def test_generate_feed(db_session: Session):
@@ -96,11 +101,13 @@ def test_generate_feed(db_session: Session):
     assert any(link.get("rel") == "alternate" and link.get("href") for link in links)
 
     # Check for entries
-    entry_titles = [
-        entry.find("atom:title", ns).text for entry in root.findall("atom:entry", ns)
-    ]
+    entries = root.findall("atom:entry", ns)
+    entry_titles = [entry.find("atom:title", ns).text for entry in entries]
     assert "First Entry" in entry_titles
     assert "Second Entry" in entry_titles
+    for entry in entries:
+        categories = entry.findall("atom:category", ns)
+        assert [category.get("term") for category in categories] == [newsletter.name]
 
     # Check content of one entry
     first_entry_element = root.find(".//atom:title[.='First Entry']/..", ns)

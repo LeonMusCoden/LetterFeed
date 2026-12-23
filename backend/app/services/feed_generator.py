@@ -42,6 +42,10 @@ def _add_entries_to_feed(
         )
         fe.content(entry.body, type="html")
 
+        tag = (entry.newsletter.name or "").strip()
+        if tag:
+            fe.category(term=tag)
+
         if entry.received_at.tzinfo is None:
             timezone_aware_received_at = entry.received_at.replace(tzinfo=tz.tzutc())
             fe.published(timezone_aware_received_at)
