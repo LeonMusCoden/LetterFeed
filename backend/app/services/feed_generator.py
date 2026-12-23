@@ -45,8 +45,10 @@ def _add_entries_to_feed(
         newsletter_tag = (entry.newsletter.name or "").strip()
         if newsletter_tag:
             fe.category(term=newsletter_tag)
-        if entry.sender_email and entry.sender_email.lower() != newsletter_tag.lower():
-            fe.category(term=entry.sender_email)
+        if entry.sender_email:
+            sender_tag = f"from:{entry.sender_email}"
+            if sender_tag.lower() != newsletter_tag.lower():
+                fe.category(term=sender_tag)
 
         if entry.received_at.tzinfo is None:
             timezone_aware_received_at = entry.received_at.replace(tzinfo=tz.tzutc())

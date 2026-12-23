@@ -15,7 +15,7 @@ def test_generate_master_feed(db_session: Session):
     # Create newsletters and entries
     nl1 = create_newsletter(
         db_session,
-        NewsletterCreate(name="Newsletter A", sender_emails=["a@example.com"]),
+        NewsletterCreate(name="a@example.com", sender_emails=["a@example.com"]),
     )
     create_entry(
         db_session,
@@ -55,7 +55,7 @@ def test_generate_master_feed(db_session: Session):
         for entry in root.findall("atom:entry", ns)
     }
     assert categories_by_title == {
-        "[Newsletter A] Entry A1": ["Newsletter A", "a@example.com"],
+        "[a@example.com] Entry A1": ["a@example.com", "from:a@example.com"],
         "[Newsletter B & Océan] Entry B1": ["Newsletter B & Océan"],
     }
 
@@ -112,7 +112,7 @@ def test_generate_feed(db_session: Session):
         for entry in root.findall("atom:entry", ns)
     }
     assert categories_by_title == {
-        "First Entry": [newsletter.name, "other@example.com"],
+        "First Entry": [newsletter.name, "from:other@example.com"],
         "Second Entry": [newsletter.name],
     }
 
