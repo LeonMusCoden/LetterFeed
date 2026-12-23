@@ -23,6 +23,7 @@ def test_generate_master_feed(db_session: Session):
             subject="Entry A1", body="<p>Body A1</p>", message_id=f"<{uuid.uuid4()}>"
         ),
         nl1.id,
+        sender_email="a@example.com",
     )
 
     nl2 = create_newsletter(
@@ -54,7 +55,7 @@ def test_generate_master_feed(db_session: Session):
         for entry in root.findall("atom:entry", ns)
     }
     assert categories_by_title == {
-        "[Newsletter A] Entry A1": ["Newsletter A"],
+        "[Newsletter A] Entry A1": ["Newsletter A", "a@example.com"],
         "[Newsletter B & Océan] Entry B1": ["Newsletter B & Océan"],
     }
 
@@ -63,7 +64,8 @@ def test_generate_feed(db_session: Session):
     """Test the feed generation for a newsletter with entries."""
     # Create a newsletter
     newsletter_data = NewsletterCreate(
-        name="Feed Test Newsletter", sender_emails=["feed@example.com"]
+        name="Feed Test Newsletter",
+        sender_emails=["feed@example.com", "other@example.com"],
     )
     newsletter = create_newsletter(db_session, newsletter_data)
 
@@ -73,7 +75,9 @@ def test_generate_feed(db_session: Session):
         body="<p>This is the first entry.</p>",
         message_id=f"<{uuid.uuid4()}@test.com>",
     )
-    create_entry(db_session, entry1_data, newsletter.id)
+    create_entry(
+        db_session, entry1_data, newsletter.id, sender_email="other@example.com"
+    )
 
     entry2_data = EntryCreate(
         subject="Second Entry",
@@ -101,13 +105,16 @@ def test_generate_feed(db_session: Session):
     assert any(link.get("rel") == "alternate" and link.get("href") for link in links)
 
     # Check for entries
-    entries = root.findall("atom:entry", ns)
-    entry_titles = [entry.find("atom:title", ns).text for entry in entries]
-    assert "First Entry" in entry_titles
-    assert "Second Entry" in entry_titles
-    for entry in entries:
-        categories = entry.findall("atom:category", ns)
-        assert [category.get("term") for category in categories] == [newsletter.name]
+    categories_by_title = {
+        entry.find("atom:title", ns).text: [
+            category.get("term") for category in entry.findall("atom:category", ns)
+        ]
+        for entry in root.findall("atom:entry", ns)
+    }
+    assert categories_by_title == {
+        "First Entry": [newsletter.name, "other@example.com"],
+        "Second Entry": [newsletter.name],
+    }
 
     # Check content of one entry
     first_entry_element = root.find(".//atom:title[.='First Entry']/..", ns)

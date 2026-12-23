@@ -48,12 +48,23 @@ def get_entry_by_message_id(db: Session, message_id: str):
     return db.query(Entry).filter(Entry.message_id == message_id).first()
 
 
-def create_entry(db: Session, entry: EntryCreate, newsletter_id: str):
+def create_entry(
+    db: Session,
+    entry: EntryCreate,
+    newsletter_id: str,
+    *,
+    sender_email: str | None = None,
+):
     """Create a new entry for a newsletter."""
     logger.info(
         f"Creating new entry for newsletter_id={newsletter_id} with subject '{entry.subject}'"
     )
-    db_entry = Entry(id=generate(), **entry.model_dump(), newsletter_id=newsletter_id)
+    db_entry = Entry(
+        id=generate(),
+        **entry.model_dump(),
+        newsletter_id=newsletter_id,
+        sender_email=sender_email,
+    )
     db.add(db_entry)
     db.commit()
     db.refresh(db_entry)

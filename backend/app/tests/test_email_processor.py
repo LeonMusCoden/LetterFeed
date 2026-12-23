@@ -346,11 +346,16 @@ def test_process_emails_matches_sender_case_insensitively(
         ),
     )
     newsletter = create_newsletter(
-        db_session, NewsletterCreate(name="Forekast", sender_emails=[stored_sender])
+        db_session,
+        NewsletterCreate(
+            name="Forekast",
+            sender_emails=["other@example.com", stored_sender],
+        ),
     )
     _mock_imap_with_message(mock_imap, from_header)
 
     process_emails(db_session)
 
     assert len(get_newsletters(db_session)) == 1
-    assert len(get_entries_by_newsletter(db_session, newsletter.id)) == 1
+    (entry,) = get_entries_by_newsletter(db_session, newsletter.id)
+    assert entry.sender_email == "forekast@substack.com"
